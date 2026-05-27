@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>InvoiceForge — Export Invoice Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+<script>
+  // Apply saved theme before page renders (prevents flash)
+  const saved = localStorage.getItem('theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', saved);
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="js/api.js" defer></script>
+<script src="js/main.js" defer></script>
+</head>
+<body>
+
+<!-- ── TOAST ── -->
+<div class="toast" id="toast">
+  <span id="t-ico">✓</span>
+  <span id="t-msg"></span>
+</div>
+
+<!-- ═══════════════════════════════════
+     PREVIEW MODAL
+════════════════════════════════════ -->
+<div class="modal-bg" id="modal">
+  <div class="modal-box">
+    <div id="print-area"><!-- built by JS --></div>
+    <div class="modal-ctrl">
+      <button class="btn btn-ghost btn-sm" onclick="closeModal()">✕ Close</button>
+      <button class="btn btn-ghost btn-sm" onclick="window.print()">🖨 Print</button>
+      <button class="btn btn-teal btn-sm" onclick="downloadExcel()">📊 Excel</button>
+      <button class="btn btn-gold btn-sm" onclick="downloadPDF()">📄 Download PDF</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════════════════════
+     PAGE CONTENT
+════════════════════════════════════ -->
+<div class="wrap">
+
+  <!-- HEADER -->
+  <div class="hdr">
+    <div>
+      <div class="hdr-logo">InvoiceForge
+        <span>Export Commercial Invoice System</span>
+      </div>
+    </div>
+    <div class="hdr-r">
+      <span id="db-status" style="font-size:.72rem;color:var(--txt2)">⏳ Connecting DB…</span>
+      <button class="btn btn-ghost btn-sm" onclick="window.open('pages/sales-contract.html','_blank')">📜 Sales Contract</button>
+      <button class="tog" onclick="toggleTheme()" title="Toggle Dark/Light">
+        <span class="tog-i s">☀</span>
+        <span class="tog-i m">☽</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ══════════ CARD 1: BENEFICIARY ══════════ -->
+  <div class="card">
+    <div class="card-ttl">🏢 Beneficiary (Seller / Exporter)</div>
+    <div class="g2">
+      <div class="f">
+        <label>Company Name</label>
+        <input id="biz-name" type="text" placeholder="RISING CORES INC."/>
+      </div>
+      <div class="f">
+        <label>Authorised Signatory</label>
+        <input id="biz-sign" type="text" placeholder="e.g. Lalitnandawat"/>
+      </div>
+      <div class="f">
+        <label>Address Line 1</label>
+        <input id="biz-addr1" type="text" placeholder="4127 SW 173rd AVE"/>
+      </div>
+      <div class="f">
+        <label>Address Line 2</label>
+        <input id="biz-addr2" type="text" placeholder="Miramar, FL 33029"/>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ CARD 2: INVOICE DETAILS ══════════ -->
+  <div class="card">
+    <div class="card-ttl">📋 Invoice Details</div>
+    <div class="gc">
+      <div class="f">
+        <label>Invoice Number</label>
+        <div class="inv-grp">
+          <input id="inv-num" type="text" placeholder="RC-214451"/>
+          <button class="btn btn-ghost btn-sm" onclick="autoNum()" title="Auto generate">⚡</button>
+        </div>
+      </div>
+      <div class="f">
+        <label>Invoice Date</label>
+        <input id="inv-date" type="date"/>
+      </div>
+      <div class="f">
+        <label>Booking #</label>
+        <input id="booking" type="text" placeholder="NAM8451680-1"/>
+      </div>
+      <div class="f">
+        <label>Shipping Co. / Container Info</label>
+        <input id="ship-co" type="text" placeholder="CMA / 5X40 HC / CETAS"/>
+      </div>
+      <div class="f">
+        <label>POL (Port of Loading)</label>
+        <input id="pol" type="text" placeholder="ATLANTA"/>
+      </div>
+      <div class="f">
+        <label>POD (Port of Discharge)</label>
+        <input id="pod" type="text" placeholder="PORT KLANG"/>
+      </div>
+      <div class="f">
+        <label>Invoice Status</label>
+        <div class="sel">
+          <select id="inv-status">
+            <option value="draft">Draft</option>
+            <option value="sent">Sent</option>
+            <option value="paid">Paid</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ CARD 3: CONSIGNEE ══════════ -->
+  <div class="card">
+    <div class="card-ttl">📦 Consignee (Buyer / Importer)</div>
+    <div class="g2">
+      <!-- Left: buyer info -->
+      <div>
+        <div class="g2" style="margin-bottom:.9rem">
+          <div class="f">
+            <label>Company Name</label>
+            <input id="con-name" type="text" placeholder="ST USED PARTS SDN BHD (1145386-M)"/>
+          </div>
+          <div class="f">
+            <label>Contact Person</label>
+            <input id="con-contact" type="text" placeholder="MS ENG"/>
+          </div>
+        </div>
+        <div class="f" style="margin-bottom:.9rem">
+          <label>Address</label>
+          <textarea id="con-addr" rows="3" placeholder="574, Jalan Kapar, Batu 7½,&#10;Kg. Perepat, 41400 Kapar,&#10;Selangor, Malaysia"></textarea>
+        </div>
+        <div class="g2">
+          <div class="f"><label>Tel</label><input id="con-tel" type="text" placeholder="603-3290 2261"/></div>
+          <div class="f"><label>Fax</label><input id="con-fax" type="text" placeholder="603-3290 2282"/></div>
+          <div class="f" style="grid-column:span 2">
+            <label>Email</label>
+            <input id="con-email" type="email" placeholder="stusedparts@gmail.com"/>
+          </div>
+        </div>
+      </div>
+      <!-- Right: PO numbers -->
+      <div class="f">
+        <label>P.O. Numbers (one per line)</label>
+        <textarea id="po-nums" rows="8" placeholder="P.O. # 7742-4,5&#10;P.O. # 7743&#10;P.O. # 7851-1"></textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ CARD 4: LINE ITEMS ══════════ -->
+  <div class="card">
+    <div class="card-ttl">📊 Shipment Items</div>
+    <div class="tbl-scroll">
+      <table class="itbl" id="items-tbl">
+        <thead>
+          <tr>
+            <th style="width:36px">SL#</th>
+            <th style="width:22%">Particulars</th>
+            <th style="width:115px">Container #</th>
+            <th style="width:88px">Seal #</th>
+            <th style="width:90px;text-align:right">NT WT (MT)</th>
+            <th style="width:90px;text-align:right">GR WT (MT)</th>
+            <th style="width:84px;text-align:right">Price ($)</th>
+            <th style="width:96px;text-align:right">Amount ($)</th>
+            <th style="width:88px">Packing</th>
+            <th style="width:70px">SC #</th>
+            <th style="width:36px"></th>
+          </tr>
+        </thead>
+        <tbody id="items-body"></tbody>
+        <tfoot>
+          <tr>
+            <td colspan="4" style="padding:.55rem .65rem;font-size:.75rem;color:var(--txt2)">
+              <em>Add shipments using the button below</em>
+            </td>
+            <td id="tot-nt"  style="text-align:right;font-weight:700;padding:.55rem .65rem;color:var(--gold-l)"></td>
+            <td id="tot-gr"  style="text-align:right;font-weight:700;padding:.55rem .65rem;color:var(--gold-l)"></td>
+            <td></td>
+            <td id="tot-amt" style="text-align:right;font-weight:700;padding:.55rem .65rem;color:var(--gold-l)"></td>
+            <td colspan="3"></td>
+          </tr>
+        </tfoot>
+      </table>
+    </div>
+
+    <!-- Add buttons -->
+    <div class="items-act">
+      <button class="btn btn-teal btn-sm" onclick="addShipment()">+ Add Shipment (SL)</button>
+      <button class="btn btn-ghost btn-sm" onclick="clearItems()">🗑 Clear All</button>
+      <span style="font-size:.76rem;color:var(--txt2);align-self:center">
+        Each SL = one container group. Add items (engines, transmissions) inside each SL.
+      </span>
+    </div>
+
+    <div class="sep"></div>
+
+    <!-- TOTALS + DEPOSITS -->
+    <div class="tot-wrap">
+      <div class="tot-box">
+        <!-- Total Amount -->
+        <div class="trow">
+          <span class="lbl">Total Amount (CNF)</span>
+          <span class="val" id="disp-total">$ 0.000</span>
+        </div>
+
+        <!-- Deposit Rows -->
+        <div class="dep-block">
+          <div class="dep-block-hdr">
+            <span>Less: Deposit Received</span>
+            <button class="btn btn-ghost btn-xs" onclick="addDeposit('','')">+ Add</button>
+          </div>
+          <div id="deposit-rows"></div>
+        </div>
+
+        <!-- Net Receivable -->
+        <div class="trow grand">
+          <span>NET RECEIVABLE</span>
+          <span id="disp-net">$ 0.000</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ CARD 5: LOGO + SIGNATURE ══════════ -->
+  <div class="card">
+    <div class="card-ttl">🎨 Company Logo & Signature</div>
+    <div class="g2">
+      <!-- Logo -->
+      <div>
+        <div class="f" style="margin-bottom:.45rem"><label>Company Logo</label></div>
+        <div class="up-box">
+          <input type="file" id="logo-inp" accept="image/*"/>
+          <div id="logo-ph">
+            <div class="up-ico">🖼</div>
+            <p>Click or drop logo here<br><small>PNG, JPG, SVG (max 2MB)</small></p>
+          </div>
+          <img id="logo-prev" class="prev" style="display:none"/>
+        </div>
+        <button class="btn btn-ghost btn-sm" style="margin-top:.45rem" onclick="clearLogoFn()">Remove Logo</button>
+      </div>
+      <!-- Signature -->
+      <div>
+        <div class="f" style="margin-bottom:.45rem">
+          <label>Authorised Signature <small style="text-transform:none;letter-spacing:0">(draw below)</small></label>
+        </div>
+        <div class="sig-wrap"><canvas id="sig-canvas"></canvas></div>
+        <div class="sig-act">
+          <button class="btn btn-ghost btn-sm" onclick="clearSig()">🗑 Clear</button>
+          <span style="font-size:.76rem;color:var(--txt2);align-self:center">Draw with mouse or finger</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ CARD 6: BANK + CERT ══════════ -->
+  <div class="card">
+    <div class="card-ttl">🏦 Bank Details & Certification</div>
+    <div class="g2">
+      <div>
+        <div class="g2" style="margin-bottom:.9rem">
+          <div class="f"><label>Account Name</label><input id="bank-name" type="text" placeholder="RISING CORES INC"/></div>
+          <div class="f"><label>Account Number</label><input id="bank-acc" type="text" placeholder="1470290675"/></div>
+        </div>
+        <div class="g2" style="margin-bottom:.9rem">
+          <div class="f"><label>Bank Name</label><input id="bank-bank" type="text" placeholder="Wells Fargo Bank"/></div>
+          <div class="f"><label>Bank Address</label><input id="bank-addr" type="text" placeholder="10191, Cleary Blvd, Plantation, FL-33324"/></div>
+        </div>
+        <div class="g2">
+          <div class="f"><label>Routing / ABA #</label><input id="bank-routing" type="text" placeholder="121000248"/></div>
+          <div class="f"><label>SWIFT Code</label><input id="bank-swift" type="text" placeholder="WFBIUS6S"/></div>
+        </div>
+      </div>
+      <div class="f">
+        <label>Origin Certification Statement</label>
+        <textarea id="cert-text" rows="4">WE HEREBY CERTIFY THAT GOODS ARE OF U.S.A. ORIGIN.</textarea>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ ACTION BUTTONS ══════════ -->
+  <div class="act-row">
+    <button class="btn btn-ghost" onclick="resetForm()">🔄 Reset</button>
+    <button class="btn btn-ghost" id="btn-save" onclick="saveInvoice()">
+      <span id="save-spin" class="spin" style="display:none"></span>
+      💾 Save to DB
+    </button>
+    <button class="btn btn-purple" onclick="openSCFromForm()">📜 Sales Contract</button>
+    <button class="btn btn-teal" onclick="previewInvoice()">👁 Preview</button>
+    <button class="btn btn-gold" onclick="previewInvoice();setTimeout(downloadPDF,500)">📄 PDF</button>
+    <button class="btn btn-gold" onclick="downloadExcel()">📊 Excel</button>
+  </div>
+  <p id="save-status" style="text-align:center;margin-top:.65rem;font-size:.78rem;color:var(--txt2)"></p>
+
+  <!-- ══════════ INVOICE HISTORY ══════════ -->
+  <div class="card" style="margin-top:1.75rem">
+    <div class="card-ttl" style="justify-content:space-between">
+      <span>📂 Saved Invoices</span>
+      <div style="display:flex;align-items:center;gap:.75rem">
+        <span id="hist-count" style="font-size:.72rem;font-weight:400;color:var(--txt2)"></span>
+        <button class="btn btn-ghost btn-sm" onclick="renderHistory()">🔄</button>
+      </div>
+    </div>
+    <div id="hist-list">
+      <div class="empty"><div class="ei">📄</div>Loading…</div>
+    </div>
+  </div>
+
+</div><!-- /wrap -->
+</body>
+</html>

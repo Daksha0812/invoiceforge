@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+<title>InvoiceForge — Sales Contract</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@500;600;700&family=Inter:ital,wght@0,300;0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../css/style.css">
+<script>
+  // Apply saved theme before page renders (prevents flash)
+  const saved = localStorage.getItem('theme') || 'dark';
+  document.documentElement.setAttribute('data-theme', saved);
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js" defer></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js" defer></script>
+<script src="../js/api.js" defer></script>
+<script src="../js/sales-contract.js" defer></script>
+
+<style>
+/* ── SC-specific styles ── */
+.sc-preview {
+  font-family: 'Inter', Arial, sans-serif;
+  font-size: 11.5px; color: #111;
+  background: #fff; padding: 28px 34px; line-height: 1.6;
+}
+.sc-header {
+  text-align: center;
+  border-bottom: 3px double #8a6d20;
+  padding-bottom: 14px; margin-bottom: 18px;
+}
+.sc-header h1 {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-size: 22px; font-weight: 700; color: #111; margin-bottom: 2px;
+}
+.sc-header .sc-sub {
+  font-size: 11px; color: #8a6d20; font-weight: 600;
+  letter-spacing: .1em; text-transform: uppercase;
+}
+.sc-num {
+  font-size: 11px; color: #555; margin-top: 6px;
+}
+.sc-meta-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 12px; margin-bottom: 14px;
+}
+.sc-box {
+  border: 1px solid #d8c898; border-radius: 6px; padding: 9px 12px;
+}
+.sc-box h4 {
+  font-size: 8.5px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .1em; color: #8a6d20; margin-bottom: 6px;
+}
+.sc-box p { font-size: 10.5px; color: #333; line-height: 1.7; }
+
+.sc-table {
+  width: 100%; border-collapse: collapse;
+  margin-bottom: 14px; font-size: 10.5px;
+}
+.sc-table thead th {
+  background: #c9a84c; color: #140e00;
+  padding: 5px 10px; font-size: 8.5px; font-weight: 700;
+  text-transform: uppercase; letter-spacing: .07em; text-align: left;
+}
+.sc-table tbody td {
+  padding: 6px 10px; border-bottom: 1px solid #e8ddc8;
+  vertical-align: top;
+}
+.sc-table tbody tr:nth-child(even) { background: #fdf8f0; }
+.sc-table .lbl { color: #8a6d20; font-weight: 600; width: 38%; }
+
+.sc-terms {
+  border: 1px solid #d8c898; border-radius: 6px;
+  padding: 10px 12px; margin-bottom: 14px;
+  font-size: 10.5px; color: #333; line-height: 1.8;
+}
+.sc-terms h4 {
+  font-size: 8.5px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .1em; color: #8a6d20; margin-bottom: 6px;
+}
+
+.sc-sign-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 20px; border-top: 1px solid #d8c898; padding-top: 14px;
+}
+.sc-sign-box { text-align: center; }
+.sc-sign-box h4 {
+  font-size: 8.5px; font-weight: 700; text-transform: uppercase;
+  letter-spacing: .1em; color: #8a6d20; margin-bottom: 10px;
+}
+.sc-sign-line {
+  width: 200px; border-bottom: 1.5px solid #c9a84c;
+  margin: 0 auto 4px;
+}
+.sc-sign-box p { font-size: 10px; color: #333; }
+.sc-sign-box .sc-role { font-size: 8.5px; color: #888; }
+
+.sc-cert {
+  font-size: 10px; font-style: italic; font-weight: 600;
+  color: #555; padding: 7px 10px; background: #fdf8ef;
+  border: 1px solid #d8c898; border-radius: 5px; margin-bottom: 12px;
+}
+
+/* Ref banner */
+.inv-ref-banner {
+  background: rgba(201,168,76,.1); border: 1px solid var(--bdr2);
+  border-radius: 10px; padding: .75rem 1.1rem;
+  display: flex; align-items: center; gap: .75rem;
+  margin-bottom: 1.1rem; font-size: .85rem;
+  flex-wrap: wrap;
+}
+.inv-ref-banner .ref-tag {
+  background: var(--gold); color: #140e00;
+  font-size: .75rem; font-weight: 700;
+  padding: .2rem .65rem; border-radius: 999px;
+}
+</style>
+</head>
+<body>
+
+<!-- TOAST -->
+<div class="toast" id="toast">
+  <span id="t-ico">✓</span>
+  <span id="t-msg"></span>
+</div>
+
+<!-- PREVIEW MODAL -->
+<div class="modal-bg" id="modal">
+  <div class="modal-box">
+    <div id="sc-print-area"><!-- built by JS --></div>
+    <div class="modal-ctrl">
+      <button class="btn btn-ghost btn-sm" onclick="closeModal()">✕ Close</button>
+      <button class="btn btn-ghost btn-sm" onclick="window.print()">🖨 Print</button>
+      <button class="btn btn-teal btn-sm" onclick="scExcel()">📊 Excel</button>
+      <button class="btn btn-gold btn-sm" onclick="scPDF()">📄 Download PDF</button>
+    </div>
+  </div>
+</div>
+
+<!-- PAGE -->
+<div class="wrap">
+
+  <!-- HEADER -->
+  <div class="hdr">
+    <div>
+      <div class="hdr-logo">InvoiceForge
+        <span>Sales Contract</span>
+      </div>
+    </div>
+    <div class="hdr-r">
+      <button class="btn btn-ghost btn-sm" onclick="window.close()">← Back to Invoice</button>
+      <button class="btn btn-ghost btn-sm" onclick="resetSC()">🔄 Reset</button>
+      <button class="tog" onclick="toggleTheme()" title="Toggle Dark/Light">
+        <span class="tog-i s">☀</span>
+        <span class="tog-i m">☽</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Linked Invoice Banner -->
+  <div class="inv-ref-banner" id="inv-ref-banner" style="display:none">
+    <span class="ref-tag">📎 Linked Invoice</span>
+    <span id="inv-ref-text">—</span>
+    <button class="btn btn-ghost btn-xs" onclick="clearInvRef()">Unlink</button>
+  </div>
+
+  <!-- ══════════ CARD 1: CONTRACT META ══════════ -->
+  <div class="card">
+    <div class="card-ttl">📋 Contract Details</div>
+    <div class="gc">
+      <div class="f">
+        <label>Contract / SC Number</label>
+        <div class="inv-grp">
+          <input id="sc-num" type="text" placeholder="SC-2026-001"/>
+          <button class="btn btn-ghost btn-sm" onclick="autoSCNum()">⚡</button>
+        </div>
+      </div>
+      <div class="f">
+        <label>Contract Date</label>
+        <input id="sc-date" type="date"/>
+      </div>
+      <div class="f">
+        <label>Ref Invoice # (optional)</label>
+        <input id="ref-inv-num" type="text" placeholder="RC-214451" readonly/>
+      </div>
+      <div class="f">
+        <label>Contract Type</label>
+        <div class="sel">
+          <select id="sc-type">
+            <option value="CNF">CNF (Cost & Freight)</option>
+            <option value="FOB">FOB (Free on Board)</option>
+            <option value="CIF">CIF (Cost, Insurance & Freight)</option>
+            <option value="EXW">EXW (Ex Works)</option>
+          </select>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ CARD 2: SELLER ══════════ -->
+  <div class="card">
+    <div class="card-ttl">🏢 Seller / Exporter</div>
+    <div class="g2">
+      <div class="f">
+        <label>Company Name</label>
+        <input id="sel-name" type="text" placeholder="RISING CORES INC."/>
+      </div>
+      <div class="f">
+        <label>Representative</label>
+        <input id="sel-rep" type="text" placeholder="e.g. Lalitnandawat"/>
+      </div>
+      <div class="f">
+        <label>Address Line 1</label>
+        <input id="sel-addr1" type="text" placeholder="4127 SW 173rd AVE"/>
+      </div>
+      <div class="f">
+        <label>Address Line 2</label>
+        <input id="sel-addr2" type="text" placeholder="Miramar, FL 33029"/>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ CARD 3: BUYER ══════════ -->
+  <div class="card">
+    <div class="card-ttl">📦 Buyer / Importer</div>
+    <div class="g2">
+      <div class="f">
+        <label>Company Name</label>
+        <input id="buy-name" type="text" placeholder="ST USED PARTS SDN BHD"/>
+      </div>
+      <div class="f">
+        <label>Contact Person</label>
+        <input id="buy-rep" type="text" placeholder="MS ENG"/>
+      </div>
+      <div class="f">
+        <label>Address</label>
+        <textarea id="buy-addr" rows="3" placeholder="574, Jalan Kapar, Batu 7½,&#10;Kg. Perepat, 41400 Kapar, Selangor, Malaysia"></textarea>
+      </div>
+      <div>
+        <div class="g2" style="margin-bottom:.9rem">
+          <div class="f"><label>Tel</label><input id="buy-tel" type="text" placeholder="603-3290 2261"/></div>
+          <div class="f"><label>Fax</label><input id="buy-fax" type="text" placeholder="603-3290 2282"/></div>
+        </div>
+        <div class="f">
+          <label>Email</label>
+          <input id="buy-email" type="email" placeholder="stusedparts@gmail.com"/>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ CARD 4: GOODS / PRICE ══════════ -->
+  <div class="card">
+    <div class="card-ttl">🏷 Goods & Pricing</div>
+    <div class="gc">
+      <div class="f">
+        <label>Material / Description of Goods</label>
+        <input id="sc-material" type="text" placeholder="USED ALUMINIUM ENGINES / STEEL ENGINES"/>
+      </div>
+      <div class="f">
+        <label>Price per MT ($ USD)</label>
+        <input id="sc-price-mt" type="number" min="0" step="0.01" placeholder="335.00" oninput="calcSCTotal()"/>
+      </div>
+      <div class="f">
+        <label>Quantity (MT)</label>
+        <input id="sc-qty" type="number" min="0" step="0.001" placeholder="232.704" oninput="calcSCTotal()"/>
+      </div>
+      <div class="f">
+        <label>Total Contract Value ($)</label>
+        <input id="sc-total-val" type="text" placeholder="auto-calculated" readonly
+          style="font-weight:700;color:var(--gold-l);background:var(--bg3)"/>
+      </div>
+      <div class="f">
+        <label>Port of Loading (POL)</label>
+        <input id="sc-pol" type="text" placeholder="ATLANTA, USA"/>
+      </div>
+      <div class="f">
+        <label>Final Delivery / POD</label>
+        <input id="sc-pod" type="text" placeholder="PORT KLANG, MALAYSIA"/>
+      </div>
+      <div class="f">
+        <label>Shipment / Delivery Date</label>
+        <input id="sc-ship-date" type="date"/>
+      </div>
+      <div class="f">
+        <label>Country of Origin</label>
+        <input id="sc-origin" type="text" placeholder="U.S.A." value="U.S.A."/>
+      </div>
+    </div>
+
+    <!-- Deposit section -->
+    <div class="sep"></div>
+    <div class="g2">
+      <div class="f">
+        <label>Advance / Deposit Amount ($)</label>
+        <input id="sc-deposit" type="number" min="0" step="0.01" placeholder="0.00" oninput="calcSCTotal()"/>
+      </div>
+      <div class="f">
+        <label>Balance Payment ($)</label>
+        <input id="sc-balance" type="text" placeholder="auto-calculated" readonly
+          style="font-weight:700;color:var(--gold-l);background:var(--bg3)"/>
+      </div>
+    </div>
+  </div>
+
+  <!-- ══════════ CARD 5: TERMS & CONDITIONS ══════════ -->
+  <div class="card">
+    <div class="card-ttl">📝 Terms & Conditions</div>
+    <div class="g2">
+      <div class="f">
+        <label>Payment Terms</label>
+        <textarea id="sc-pay-terms" rows="4"
+          placeholder="30% advance deposit. Balance 70% to be paid within 30 days of B/L date via TT transfer."></textarea>
+      </div>
+      <div class="f">
+        <label>Additional Conditions</label>
+        <textarea id="sc-addl-cond" rows="4"
+          placeholder="Goods to be as per mutually agreed quality standards. Any disputes to be settled by arbitration."></textarea>
+      </div>
+    </div>
+    <div class="f" style="margin-top:1rem">
+      <label>Certification / Declaration</label>
+      <input id="sc-cert" type="text"
+        value="WE HEREBY CERTIFY THAT GOODS ARE OF U.S.A. ORIGIN AND WILL COMPLY WITH ALL APPLICABLE LAWS."/>
+    </div>
+  </div>
+
+  <!-- ══════════ CARD 6: SIGNATURES ══════════ -->
+  <div class="card">
+    <div class="card-ttl">✍️ Signatures</div>
+    <div class="g2">
+      <!-- Seller Signature -->
+      <div>
+        <div class="f" style="margin-bottom:.45rem">
+          <label>Seller Signature (draw below)</label>
+        </div>
+        <div class="sig-wrap"><canvas id="sig-seller"></canvas></div>
+        <div class="sig-act">
+          <button class="btn btn-ghost btn-sm" onclick="clearSigSeller()">🗑 Clear</button>
+        </div>
+      </div>
+      <!-- Buyer Signature -->
+      <div>
+        <div class="f" style="margin-bottom:.45rem">
+          <label>Buyer Signature (draw below)</label>
+        </div>
+        <div class="sig-wrap"><canvas id="sig-buyer"></canvas></div>
+        <div class="sig-act">
+          <button class="btn btn-ghost btn-sm" onclick="clearSigBuyer()">🗑 Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ACTION BUTTONS -->
+  <div class="act-row">
+    <button class="btn btn-ghost" onclick="resetSC()">🔄 Reset</button>
+    <button class="btn btn-ghost" id="btn-save-sc" onclick="saveSC()">
+      <span id="sc-spin" class="spin" style="display:none"></span>
+      💾 Save to DB
+    </button>
+    <button class="btn btn-teal" onclick="previewSC()">👁 Preview</button>
+    <button class="btn btn-gold" onclick="previewSC();setTimeout(scPDF,500)">📄 PDF</button>
+    <button class="btn btn-gold" onclick="scExcel()">📊 Excel</button>
+  </div>
+  <p id="sc-save-status" style="text-align:center;margin-top:.65rem;font-size:.78rem;color:var(--txt2)"></p>
+
+  <!-- SC HISTORY -->
+  <div class="card" style="margin-top:1.75rem">
+    <div class="card-ttl" style="justify-content:space-between">
+      <span>📂 Saved Sales Contracts</span>
+      <div style="display:flex;align-items:center;gap:.75rem">
+        <span id="sc-hist-count" style="font-size:.72rem;font-weight:400;color:var(--txt2)"></span>
+        <button class="btn btn-ghost btn-sm" onclick="renderSCHistory()">🔄</button>
+      </div>
+    </div>
+    <div id="sc-hist-list">
+      <div class="empty"><div class="ei">📜</div>No saved contracts yet.</div>
+    </div>
+  </div>
+
+</div><!-- /wrap -->
+</body>
+</html>
